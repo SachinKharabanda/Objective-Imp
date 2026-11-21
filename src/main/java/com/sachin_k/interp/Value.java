@@ -1,5 +1,5 @@
 package com.sachin_k.interp;
 
 /** Runtime value: int, bool or heap address. */
-public interface Value {
+public sealed interface Value permits IntValue, BoolValue, AddressValue {
 }

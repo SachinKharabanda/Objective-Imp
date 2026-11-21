@@ -1,5 +1,7 @@
 package com.sachin_k.ast;
 
-/** Typed method/main parameter. */
-public class Param {
+import com.sachin_k.SourcePos;
+
+/** Typed method or main parameter. */
+public record Param(TypeRef type, String name, SourcePos pos) implements Node {
 }

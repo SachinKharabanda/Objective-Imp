@@ -1,5 +1,8 @@
 package com.sachin_k.ast;
 
-/** Root of every AST node (carries line/column). */
-public class Node {
+import com.sachin_k.SourcePos;
+
+/** Root of every AST node. */
+public interface Node {
+    SourcePos pos();
 }

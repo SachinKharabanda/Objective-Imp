@@ -1,5 +1,7 @@
 package com.sachin_k.ast.expr;
 
+import com.sachin_k.SourcePos;
+
 /** Variable reference. */
-public class Var {
+public record Var(String name, SourcePos pos) implements Expr {
 }

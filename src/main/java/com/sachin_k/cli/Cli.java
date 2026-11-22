@@ -1,12 +1,80 @@
 package com.sachin_k.cli;
 
+import com.sachin_k.ast.Program;
+import com.sachin_k.error.LexError;
+import com.sachin_k.error.ParseError;
+import com.sachin_k.error.RuntimeError;
+import com.sachin_k.error.TypeError;
+import com.sachin_k.interp.Interpreter;
+import com.sachin_k.lexer.Lexer;
+import com.sachin_k.parser.Parser;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Command line: read a .oimp file, parse integer inputs, run lexer, parser, type checker and
  * interpreter, print the result, and map errors to exit codes.
  */
-public class Cli {
+public final class Cli {
+    private Cli() { }
+
     /** Runs O-IMP with the given command-line arguments and returns the process exit code. */
     public static int run(String[] args) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        if (args.length < 2) {
+            return inputError("Usage: java -jar target/objective-imp.jar <file.oimp> <n1> [n2 ...]");
+        }
+        if (!args[0].endsWith(".oimp")) {
+            return inputError("Source file must have the .oimp extension: " + args[0]);
+        }
+
+        List<Long> inputs = new ArrayList<>();
+        for (int i = 1; i < args.length; i++) {
+            try {
+                long value = Long.parseLong(args[i]);
+                if (value < 0 || !args[i].matches("[0-9]+")) {
+                    return inputError("Input " + i + " must be a natural number in 0..9223372036854775807");
+                }
+                inputs.add(value);
+            } catch (NumberFormatException error) {
+                return inputError("Input " + i + " must be a natural number in 0..9223372036854775807");
+            }
+        }
+
+        try {
+            String source = Files.readString(Path.of(args[0]), StandardCharsets.UTF_8);
+            Program program = new Parser(new Lexer(source).tokenize()).parseProgram();
+            if (inputs.size() != program.mainParams().size()) {
+                return inputError("main expects " + program.mainParams().size()
+                        + " input(s), found " + inputs.size());
+            }
+            long result = new Interpreter().run(program, inputs);
+            System.out.println(result);
+            return 0;
+        } catch (LexError error) {
+            System.err.println("Lex error: " + error.getMessage());
+            return 2;
+        } catch (ParseError error) {
+            System.err.println("Parse error: " + error.getMessage());
+            return 3;
+        } catch (TypeError error) {
+            System.err.println("Type error: " + error.getMessage());
+            return 4;
+        } catch (RuntimeError error) {
+            System.err.println("Runtime error: " + error.getMessage());
+            return 5;
+        } catch (IOException | SecurityException error) {
+            return inputError("Cannot read source file '" + args[0] + "': " + error.getMessage());
+        } catch (java.nio.file.InvalidPathException error) {
+            return inputError("Invalid source path: " + args[0]);
+        }
+    }
+
+    private static int inputError(String message) {
+        System.err.println(message);
+        return 1;
     }
 }

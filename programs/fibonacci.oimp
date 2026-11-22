@@ -1,0 +1,17 @@
+// fibonacci 7 -> 13; fibonacci 0 -> 0; fibonacci 1 -> 1
+main(int n) {
+    int previous = 0;
+    int current = 1;
+    int i = 1;
+    while (i < n) {
+        int next = previous + current;
+        previous = current;
+        current = next;
+        i = i + 1;
+    }
+    if (n == 0) {
+        return 0;
+    } else {
+        return current;
+    }
+}

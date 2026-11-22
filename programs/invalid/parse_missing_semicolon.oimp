@@ -1,0 +1,4 @@
+// Parse error: missing semicolon after return.
+main(int x) {
+    return x
+}

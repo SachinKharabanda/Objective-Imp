@@ -1,0 +1,4 @@
+// Runtime error: empty List has no index 0.
+main(int x) {
+    return new List().get(0);
+}

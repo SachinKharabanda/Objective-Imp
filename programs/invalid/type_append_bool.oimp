@@ -1,0 +1,6 @@
+// Type error: append expects int.
+main(int x) {
+    List values = new List();
+    values.append(true);
+    return x;
+}

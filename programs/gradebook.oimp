@@ -1,0 +1,35 @@
+// gradebook 3 4 -> 12; gradebook 0 0 -> 1
+// The two variables share one Gradebook. Duplicate grades remain in List but not Set.
+class Gradebook {
+    List grades;
+    Set distinctGrades;
+
+    int record(int grade) {
+        this.grades.append(grade);
+        this.distinctGrades.add(grade);
+        return this.grades.size();
+    }
+
+    int total() {
+        int index = 0;
+        int sum = 0;
+        while (index < this.grades.size()) {
+            sum = sum + this.grades.get(index);
+            index = index + 1;
+        }
+        return sum;
+    }
+
+    int distinctCount() {
+        return this.distinctGrades.size();
+    }
+}
+
+main(int firstGrade, int secondGrade) {
+    Gradebook first = new Gradebook();
+    Gradebook alias = first;
+    first.record(firstGrade);
+    alias.record(secondGrade);
+    first.record(firstGrade);
+    return first.total() + alias.distinctCount();
+}

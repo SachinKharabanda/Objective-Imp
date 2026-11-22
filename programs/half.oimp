@@ -1,0 +1,10 @@
+// half 7 -> 3; half 0 -> 0; half 1 -> 0
+// Repeated subtraction computes floor(n / 2).
+main(int n) {
+    int result = 0;
+    while (n >= 2) {
+        n = n - 2;
+        result = result + 1;
+    }
+    return result;
+}

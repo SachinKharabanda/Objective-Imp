@@ -69,6 +69,14 @@ class CliTest {
     }
 
     @Test
+    void typeErrorsTakePriorityOverInputCountErrors() {
+        // type_append_bool.oimp declares one parameter; two inputs would be a count error (exit 1).
+        Result result = run("programs/invalid/type_append_bool.oimp", "1", "2");
+        assertEquals(4, result.exit());
+        assertTrue(result.error().contains("Type error"), result.error());
+    }
+
+    @Test
     void mapsLanguageErrorsToDistinctExitCodesAndPositions() {
         String[][] cases = {
                 {"programs/invalid/parse_missing_semicolon.oimp", "3", "Parse error", "line 4"},
@@ -83,6 +91,41 @@ class CliTest {
             assertTrue(result.error().contains(test[2]), result.error());
             assertTrue(result.error().contains(test[3]), result.error());
             assertTrue(result.error().contains("column"), result.error());
+        }
+    }
+
+    @Test
+    void reportsStackExhaustionInsteadOfCrashing() throws Exception {
+        Path source = Files.createTempFile(Path.of("target"), "oimp-cli-", ".oimp");
+        try {
+            Files.writeString(source, "class R { int count(int n) { if (n == 0) { return 0; } "
+                    + "else { return 1 + this.count(n - 1); } } } "
+                    + "main(int n) { R r = new R(); return r.count(n); }");
+            Result deep = run(source.toString(), "20000");
+            assertEquals(0, deep.exit(), deep.error());
+            assertEquals("20000" + System.lineSeparator(), deep.output());
+
+            Files.writeString(source, "class R { int forever(int n) { return this.forever(n); } } "
+                    + "main(int n) { return new R().forever(n); }");
+            Result endless = run(source.toString(), "0");
+            assertEquals(5, endless.exit());
+            assertEquals("", endless.output());
+            assertTrue(endless.error().contains("Runtime error: Stack exhausted"), endless.error());
+        } finally {
+            Files.deleteIfExists(source);
+        }
+    }
+
+    @Test
+    void ignoresLeadingByteOrderMark() throws Exception {
+        Path source = Files.createTempFile(Path.of("target"), "oimp-cli-", ".oimp");
+        try {
+            Files.writeString(source, "﻿main(int x) { return x; }");
+            Result result = run(source.toString(), "7");
+            assertEquals(0, result.exit(), result.error());
+            assertEquals("7" + System.lineSeparator(), result.output());
+        } finally {
+            Files.deleteIfExists(source);
         }
     }
 

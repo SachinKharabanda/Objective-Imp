@@ -8,18 +8,24 @@ import com.sachin_k.error.TypeError;
 import com.sachin_k.interp.Interpreter;
 import com.sachin_k.lexer.Lexer;
 import com.sachin_k.parser.Parser;
+import com.sachin_k.types.TypeChecker;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 
 /**
  * Command line: read a .oimp file, parse integer inputs, run lexer, parser, type checker and
  * interpreter, print the result, and map errors to exit codes.
  */
 public final class Cli {
+    /** Stack size of the interpreter thread; deeper recursion is reported as a runtime error. */
+    private static final long STACK_BYTES = 256L * 1024 * 1024;
+
     private Cli() { }
 
     /** Runs O-IMP with the given command-line arguments and returns the process exit code. */
@@ -44,9 +50,31 @@ public final class Cli {
             }
         }
 
+        // The parser, checker and evaluator are recursive, so they need more than the default stack.
+        FutureTask<Integer> task = new FutureTask<>(() -> execute(args[0], inputs));
+        new Thread(null, task, "oimp", STACK_BYTES).start();
         try {
-            String source = Files.readString(Path.of(args[0]), StandardCharsets.UTF_8);
+            return task.get();
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            System.err.println("Runtime error: Interrupted");
+            return 5;
+        } catch (ExecutionException error) {
+            throw new IllegalStateException("Interpreter failed", error.getCause());
+        }
+    }
+
+    /** Reads, parses, checks and runs one source file, returning the exit code. */
+    private static int execute(String file, List<Long> inputs) {
+        boolean parsed = false;
+        try {
+            String source = Files.readString(Path.of(file), StandardCharsets.UTF_8);
+            // Some Windows editors start UTF-8 files with a byte-order mark; it is not source text.
+            if (source.startsWith("﻿")) source = source.substring(1);
             Program program = new Parser(new Lexer(source).tokenize()).parseProgram();
+            parsed = true;
+            // Type errors take priority over input-count errors, as in Interpreter.run.
+            new TypeChecker().check(program);
             if (inputs.size() != program.mainParams().size()) {
                 return inputError("main expects " + program.mainParams().size()
                         + " input(s), found " + inputs.size());
@@ -54,6 +82,13 @@ public final class Cli {
             long result = new Interpreter().run(program, inputs);
             System.out.println(result);
             return 0;
+        } catch (StackOverflowError error) {
+            if (!parsed) {
+                System.err.println("Parse error: Program is nested too deeply");
+                return 3;
+            }
+            System.err.println("Runtime error: Stack exhausted (calls are nested too deeply)");
+            return 5;
         } catch (LexError error) {
             System.err.println("Lex error: " + error.getMessage());
             return 2;
@@ -67,9 +102,9 @@ public final class Cli {
             System.err.println("Runtime error: " + error.getMessage());
             return 5;
         } catch (IOException | SecurityException error) {
-            return inputError("Cannot read source file '" + args[0] + "': " + error.getMessage());
+            return inputError("Cannot read source file '" + file + "': " + error.getMessage());
         } catch (java.nio.file.InvalidPathException error) {
-            return inputError("Invalid source path: " + args[0]);
+            return inputError("Invalid source path: " + file);
         }
     }
 

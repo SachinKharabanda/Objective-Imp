@@ -4,7 +4,7 @@ Objective-Imp is a small, statically typed imperative language with classes, sha
 
 ## Build and run
 
-Requires JDK 27 and Maven 3.9. From this directory:
+Requires JDK 21 or later and Maven 3.9. From this directory:
 
 ```sh
 mvn -q package
@@ -71,4 +71,8 @@ Expressions use `+ - * / %`, comparisons, primitive `==` and `!=`, `&&`, `||`, u
 
 O-IMP `int` is a signed 64-bit Java `long`. Source literals and CLI inputs are non-negative, but unary minus allows negative intermediate values. Arithmetic is checked: overflow, division or remainder by zero, and an out-of-range `List.get` index are runtime errors. Division truncates toward zero and remainder has the dividend's sign. A negative final `main` result is a runtime error.
 
-`20!` and `F₉₂` fit in the numeric range; larger factorial or Fibonacci values overflow. The sample `half` program uses repeated subtraction, so very large inputs take proportionally many loop iterations. There is no inheritance, null, generics, interfaces, or reference equality.
+`20!` and `F₉₂` fit in the numeric range; larger factorial or Fibonacci values overflow. The sample `half` program uses repeated subtraction, so very large inputs take proportionally many loop iterations.
+
+The interpreter is recursive and runs on a thread with a 256 MB stack. A simple recursive method can make over 100,000 nested calls; unbounded or much deeper recursion ends in a runtime error (exit code 5), and a source file nested too deeply to parse is a parse error (exit code 3). `append` and `add` copy the collection they update, so building a collection of `n` elements takes time proportional to `n²`. Source files are read as UTF-8, with or without a byte-order mark.
+
+There is no inheritance, null, generics, interfaces, or reference equality.

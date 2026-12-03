@@ -21,6 +21,7 @@ public final class Interpreter {
 
     /** Type-check, bind natural-number inputs, and return main's natural-number result. */
     public long run(Program program, List<Long> inputs) {
+        // P-Run: the program must type-check; inputs bind to main's parameters; the result must be >= 0.
         new TypeChecker().check(program);
         if (inputs.size() != program.mainParams().size()) {
             throw new RuntimeError("main expects " + program.mainParams().size()

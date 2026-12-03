@@ -23,6 +23,7 @@ public final class TypeChecker {
     private Type returnType;
 
     public void check(Program program) {
+        // T-Program: build CT, check every method body, then check main.
         classes = new ClassTable(program.classes());
         for (ClassDecl declaration : program.classes()) {
             currentClass = declaration.name();
@@ -48,7 +49,7 @@ public final class TypeChecker {
         for (Param parameter : parameters) {
             env.declare(parameter.name(), classes.resolve(parameter.type()), parameter.pos());
         }
-        // T-BODY: method and main statements use the parameter scope directly.
+        // T-Body: method and main statements use the parameter scope directly.
         checkStatements(body.statements());
         if (!returns(body.statements())) {
             throw new TypeError(name + " must return on every terminating path", body.pos());
@@ -57,11 +58,12 @@ public final class TypeChecker {
     }
 
     private void checkStatements(List<Stmt> statements) {
+        // T-Seq-Empty, T-Seq-Cons: check each statement in order; declarations extend the context.
         for (Stmt statement : statements) checkStatement(statement);
     }
 
     private void checkBlock(Block block) {
-        // T-BLOCK: only a nested block introduces a new scope.
+        // T-Block: only a nested block introduces a new scope.
         env.enterScope();
         try { checkStatements(block.statements()); }
         finally { env.leaveScope(); }
@@ -69,77 +71,79 @@ public final class TypeChecker {
 
     private void checkStatement(Stmt statement) {
         switch (statement) {
-            // T-SKIP
+            // T-Skip
             case Skip ignored -> { }
-            // T-DECL
+            // T-Decl
             case VarDecl declaration -> {
                 Type declared = classes.resolve(declaration.type());
                 require(declared, typeOf(declaration.initializer()), declaration.pos(),
                         "Initializer for '" + declaration.name() + "'");
                 env.declare(declaration.name(), declared, declaration.pos());
             }
-            // T-ASSIGN
+            // T-Assign
             case Assign assignment -> require(env.lookup(assignment.name(), assignment.pos()),
                     typeOf(assignment.value()), assignment.pos(),
                     "Assignment to '" + assignment.name() + "'");
-            // T-FIELD-ASSIGN
+            // T-Field-Assign
             case FieldAssign assignment -> require(fieldType(assignment.receiver(), assignment.field(),
                     assignment.pos()), typeOf(assignment.value()), assignment.pos(),
                     "Assignment to field '" + assignment.field() + "'");
-            // T-BLOCK
+            // T-Block
             case Block block -> checkBlock(block);
-            // T-IF
+            // T-If
             case If conditional -> {
                 require(BOOL, typeOf(conditional.condition()), conditional.condition().pos(), "if condition");
                 checkBlock(conditional.thenBranch());
                 checkBlock(conditional.elseBranch());
             }
-            // T-WHILE
+            // T-While
             case While loop -> {
                 require(BOOL, typeOf(loop.condition()), loop.condition().pos(), "while condition");
                 checkBlock(loop.body());
             }
-            // T-RETURN
+            // T-Return
             case Return returned -> require(returnType, typeOf(returned.value()), returned.pos(),
                     "return value");
-            // T-EXPR-STMT
+            // T-Expr-Stmt
             case ExprStmt expression -> typeOf(expression.expression());
         }
     }
 
     private Type typeOf(Expr expression) {
         return switch (expression) {
-            // T-INT
+            // T-Int
             case IntLit ignored -> INT;
-            // T-BOOL
+            // T-Bool
             case BoolLit ignored -> BOOL;
-            // T-VAR
+            // T-Var
             case Var variable -> env.lookup(variable.name(), variable.pos());
-            // T-THIS
+            // T-This
             case This self -> {
                 if (currentClass == null) throw new TypeError("this is only valid in a method", self.pos());
                 yield new ClassType(currentClass);
             }
-            // T-NEW-LIST
+            // T-New-List
             case NewList ignored -> LIST;
-            // T-NEW-SET
+            // T-New-Set
             case NewSet ignored -> SET;
-            // T-NEW-OBJECT
+            // T-New-Object
             case NewObject object -> {
                 classes.get(object.className(), object.pos());
                 yield new ClassType(object.className());
             }
-            // T-UNARY
+            // T-Neg, T-Not
             case Unary unary -> switch (unary.operator()) {
+                // T-Neg
                 case "-" -> { require(INT, typeOf(unary.operand()), unary.pos(), "Unary - operand"); yield INT; }
+                // T-Not
                 case "!" -> { require(BOOL, typeOf(unary.operand()), unary.pos(), "Unary ! operand"); yield BOOL; }
                 default -> throw new TypeError("Unknown unary operator '" + unary.operator() + "'", unary.pos());
             };
-            // T-BINARY
+            // T-Add and the other binary operator rules (see binaryType)
             case Binary binary -> binaryType(binary);
-            // T-FIELD
+            // T-Field
             case FieldAccess field -> fieldType(field.receiver(), field.field(), field.pos());
-            // T-CALL, T-LIST-APPEND, T-SET-ADD and other built-in calls
+            // T-Call, T-List-Append, T-Set-Add and other built-in calls
             case MethodCall call -> callType(call);
         };
     }
@@ -148,25 +152,25 @@ public final class TypeChecker {
         Type left = typeOf(binary.left());
         Type right = typeOf(binary.right());
         return switch (binary.operator()) {
-            // T-ADD (and the other arithmetic operators)
+            // T-Add (and the other arithmetic operators)
             case "+", "-", "*", "/", "%" -> {
                 require(INT, left, binary.left().pos(), "Left arithmetic operand");
                 require(INT, right, binary.right().pos(), "Right arithmetic operand");
                 yield INT;
             }
-            // T-COMPARE
+            // T-Compare
             case "<", ">", "<=", ">=" -> {
                 require(INT, left, binary.left().pos(), "Left comparison operand");
                 require(INT, right, binary.right().pos(), "Right comparison operand");
                 yield BOOL;
             }
-            // T-LOGIC
+            // T-Logic
             case "&&", "||" -> {
                 require(BOOL, left, binary.left().pos(), "Left logical operand");
                 require(BOOL, right, binary.right().pos(), "Right logical operand");
                 yield BOOL;
             }
-            // T-EQUALITY
+            // T-Equality
             case "==", "!=" -> {
                 if ((!left.equals(INT) && !left.equals(BOOL)) || !left.equals(right)) {
                     throw new TypeError("Equality requires two int values or two bool values", binary.pos());
@@ -190,10 +194,10 @@ public final class TypeChecker {
     private Type callType(MethodCall call) {
         Type receiver = typeOf(call.receiver());
         MethodSig signature;
-        // T-CALL
+        // T-Call
         if (receiver instanceof ClassType classType) {
             signature = classes.get(classType.name(), call.pos()).methods().get(call.name());
-        // T-LIST-APPEND, T-LIST-GET, T-LIST-SIZE
+        // T-List-Append, T-List-Get, T-List-Size
         } else if (receiver.equals(LIST)) {
             signature = switch (call.name()) {
                 case "append" -> new MethodSig(List.of(INT), LIST);
@@ -201,7 +205,7 @@ public final class TypeChecker {
                 case "size" -> new MethodSig(List.of(), INT);
                 default -> null;
             };
-        // T-SET-ADD, T-SET-CONTAINS, T-SET-SIZE
+        // T-Set-Add, T-Set-Contains, T-Set-Size
         } else if (receiver.equals(SET)) {
             signature = switch (call.name()) {
                 case "add" -> new MethodSig(List.of(INT), SET);
@@ -234,7 +238,7 @@ public final class TypeChecker {
     }
 
     private static boolean returns(List<Stmt> statements) {
-        // T-RETURN-PATH: a later guaranteed return makes the sequence return.
+        // T-Return-Path: a later guaranteed return makes the sequence return.
         for (Stmt statement : statements) {
             if (returns(statement)) return true;
         }
